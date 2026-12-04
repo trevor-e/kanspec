@@ -14,7 +14,7 @@
 //!
 //! The wire is the board's REST surface (telkins.com's `/api/tickets`):
 //! `PUT /refs/<project>/<id>` upserts an item by its kanspec id and claims or releases it
-//! in the same call, `POST /projects` creates the project, `GET /` and `GET /comments` read.
+//! in the same call, `POST /apps` creates the board app this repo mirrors into, `GET /` and `GET /comments` read.
 //!
 //! **Shells out to `curl`**, as git and gh are shelled out to, so the binary gains no HTTP
 //! stack. The token goes to curl on stdin (`--config -`), never in argv where `ps` shows it.
@@ -225,16 +225,20 @@ impl Hub {
         let path = format!("/refs/{}/{id}", self.project);
         let body = &fit(body.clone());
         let reply = self.call("PUT", &path, Some(body))?;
-        if reply.status == 404 && reply.error().starts_with("No project") {
+        if reply.status == 404
+            && (reply.error().starts_with("No app") || reply.error().starts_with("No project"))
+        {
             self.ensure_project()?;
             return self.call("PUT", &path, Some(body));
         }
         Ok(reply)
     }
 
+    /// The board calls what `[hub] project` names an app; its "projects" are initiatives
+    /// inside an app and are not this.
     fn ensure_project(&self) -> std::result::Result<(), String> {
         let body = json!({ "slug": self.project, "repo": self.repo });
-        let reply = self.call("POST", "/projects", Some(&body))?;
+        let reply = self.call("POST", "/apps", Some(&body))?;
         // 409: it exists, which is all this wanted
         if reply.ok() || reply.status == 409 {
             Ok(())
