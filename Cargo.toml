@@ -36,7 +36,6 @@ globset       = "0.4.20"
 libc          = "0.2.189"                  # flock(2) only — ~40 lines, zero new supply chain
 notify        = "8.2.0"
 owo-colors    = { version = "4.4.0", features = ["supports-colors"] }
-pulldown-cmark = { version = "0.13.4", default-features = false, features = ["html"] }
 # `debug-embed` is NOT optional. Without it rust-embed reads `docs/` and `assets/` off
 # disk in a debug build, at the absolute path baked in at compile time — so `kanspec
 # instructions` lists no topics and 404s every real one from any debug binary that is not
@@ -70,6 +69,16 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Stora
 [dev-dependencies]
 insta    = { version = "1.48.0", features = ["json", "filters"] }
 tempfile = "3.27.0"
+
+[package.metadata.cargo-shear]
+# Unused until ci.rs's homerunner reader lands; reserved for the `ci-homerunner` feature (D-24).
+ignored = ["rusqlite"]
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
 
 [profile.release]
 lto    = true
