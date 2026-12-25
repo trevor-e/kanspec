@@ -204,10 +204,6 @@ pub const fn allowed_slice(from: Option<State>) -> &'static [Verb] {
     }
 }
 
-pub fn allowed_from(from: Option<State>) -> Vec<Verb> {
-    allowed_slice(from).to_vec()
-}
-
 /// The states a verb is legal FROM — the `{}` slot of `KsError::IllegalTransition`.
 pub const fn states_for(verb: Verb) -> &'static [State] {
     use State::*;
@@ -221,11 +217,6 @@ pub const fn states_for(verb: Verb) -> &'static [State] {
         V::Drop => &[Todo, Doing, Review],
         V::Confirm | V::Repair => ALL_STATES,
     }
-}
-
-/// "start, done, or drop" — an Oxford-comma list, because these land in user-facing prose.
-pub fn verbs_str(vs: &[Verb]) -> String {
-    join_or(&vs.iter().map(|v| v.as_str()).collect::<Vec<_>>())
 }
 
 /// "doing" · "doing or review" · "todo, doing, or review".

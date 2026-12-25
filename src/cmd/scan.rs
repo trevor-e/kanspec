@@ -176,7 +176,6 @@ fn confirm(ctx: &Ctx, a: &ScanArgs, raw: &str) -> Result<ScanReport> {
         // be reached by a caller that bypassed argv parsing — and `plan_confirm` refuses an
         // empty reason anyway.
         why: a.why.clone().unwrap_or_default(),
-        invocation: ctx.invocation(),
     };
     // A genuine ticket verb act, unlike the cache write above: `plan_confirm` pushes
     // `Op::Transition { verb: Confirm }` and the attestation lands in the `## Log` (D-11).

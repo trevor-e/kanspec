@@ -259,7 +259,6 @@ mod tests {
                 body: String::new(),
                 steps: Vec::new(),
                 log,
-                mtime: std::time::SystemTime::UNIX_EPOCH,
             },
         );
         s
@@ -278,7 +277,6 @@ mod tests {
                 name: "trevor".into(),
             },
             at: at(12),
-            invocation: "kanspec repair t-9c41".into(),
         }
     }
 

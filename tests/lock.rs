@@ -171,18 +171,15 @@ fn forced_process_termination_mid_transaction_releases_the_lock() {
 fn the_lockfile_lives_in_the_gitignored_cache_and_never_reaches_git() {
     let repo = TestRepo::new();
     let ctx = common::ctx_at(&repo.root);
-    let token = LockToken::acquire(
+    let _token = LockToken::acquire(
         &ctx.layout,
         LockOwner::here("kanspec status", chrono::Utc::now()),
         Duration::from_secs(5),
     )
     .unwrap();
-    assert!(token.path().is_file());
-    assert!(
-        ctx.git.is_ignored(token.path()),
-        "the lockfile must be gitignored, or every transaction dirties the tree"
-    );
-    assert!(!ctx.git.is_tracked(token.path()));
+    assert!(ctx.layout.lock().is_file());
+    // Panics unless git exits 0, which it does only for an ignored, untracked path.
+    repo.git(&["check-ignore", "-q", &ctx.layout.lock().to_string_lossy()]);
     assert_eq!(
         ctx.git.dirty_kanspec(&[]).unwrap(),
         0,

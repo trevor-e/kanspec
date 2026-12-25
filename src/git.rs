@@ -133,18 +133,14 @@ pub enum Unknown {
     GhUnavailable {
         why: String,
     },
-    SquashSuspectedNoGh {
-        plus_lines: usize,
-    },
+    SquashSuspectedNoGh,
     GhMergedButNotAncestor {
         merge_sha: String,
     },
     FetchStale {
         age_secs: u64,
     },
-    ConflictingSignals {
-        rungs: Vec<RungTrace>,
-    },
+    ConflictingSignals,
 }
 
 impl Unknown {
@@ -156,12 +152,12 @@ impl Unknown {
             Unknown::HeadNotInObjectStore { sha } => format!("{sha} is not in the object store"),
             Unknown::GitFailed { code, .. } => format!("git exited {code}"),
             Unknown::GhUnavailable { why } => format!("gh unavailable: {why}"),
-            Unknown::SquashSuspectedNoGh { .. } => "squash suspected, no gh".to_string(),
+            Unknown::SquashSuspectedNoGh => "squash suspected, no gh".to_string(),
             Unknown::GhMergedButNotAncestor { merge_sha } => {
                 format!("gh says merged, but {merge_sha} is not on main")
             }
             Unknown::FetchStale { age_secs } => format!("fetch is {age_secs}s stale"),
-            Unknown::ConflictingSignals { .. } => "signals conflict".to_string(),
+            Unknown::ConflictingSignals => "signals conflict".to_string(),
         };
         format!("unknown ({why})")
     }
@@ -232,7 +228,6 @@ pub struct ChangedPath {
 pub struct CherryLine {
     /// `-` in `git cherry` output: this patch is already upstream.
     pub upstream: bool,
-    pub sha: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -241,9 +236,6 @@ pub struct WorktreeRow {
     pub branch: Option<String>,
     pub head: Option<String>,
     pub bare: bool,
-    pub detached: bool,
-    pub locked: Option<String>,
-    pub prunable: Option<String>,
 }
 
 impl Git {
@@ -396,10 +388,6 @@ impl Git {
         self.symbolic_ref("HEAD")
     }
 
-    pub fn object_exists(&self, s: &Sha) -> bool {
-        self.rev_resolves(s.as_str())
-    }
-
     /// Does the tree at `rev` carry `path` (repo-relative, forward slashes)?
     /// `cat-file -e rev:path` — no checkout, no diff, one exit code.
     pub fn carries(&self, rev: &str, path: &str) -> bool {
@@ -528,12 +516,9 @@ impl Git {
                 .out
                 .lines()
                 .filter_map(|l| {
-                    let mut it = l.split_whitespace();
-                    let sign = it.next()?;
-                    let sha = it.next()?.to_string();
+                    let sign = l.split_whitespace().next()?;
                     Some(CherryLine {
                         upstream: sign == "-",
-                        sha,
                     })
                 })
                 .collect()),
@@ -712,9 +697,6 @@ impl Git {
                         branch: None,
                         head: None,
                         bare: false,
-                        detached: false,
-                        locked: None,
-                        prunable: None,
                     });
                 }
                 _ => {
@@ -726,9 +708,6 @@ impl Git {
                                 val.map(|b| b.strip_prefix("refs/heads/").unwrap_or(b).to_string())
                         }
                         "bare" => r.bare = true,
-                        "detached" => r.detached = true,
-                        "locked" => r.locked = Some(val.unwrap_or_default().to_string()),
-                        "prunable" => r.prunable = Some(val.unwrap_or_default().to_string()),
                         _ => {}
                     }
                 }
@@ -841,17 +820,6 @@ impl Git {
             .count() as u32)
     }
 
-    /// Proves an ignore RULE exists. It says nothing about tracking state — a file
-    /// committed before the rule was added stays tracked forever — which is why `doctor`
-    /// pairs it with [`Git::is_tracked`].
-    pub fn is_ignored(&self, p: &Path) -> bool {
-        self.succeeds(&["check-ignore", "-q", "--", &p.to_string_lossy()])
-    }
-
-    pub fn is_tracked(&self, p: &Path) -> bool {
-        self.succeeds(&["ls-files", "--error-unmatch", "--", &p.to_string_lossy()])
-    }
-
     /// `--git-path hooks`, because `core.hooksPath` (husky/lefthook) makes `.git/hooks`
     /// completely inert — a hook installed there would be silently dead (D-7).
     pub fn hooks_dir(&self) -> Result<PathBuf> {
@@ -950,13 +918,13 @@ mod tests {
             Unknown::GhUnavailable {
                 why: "HTTP 401".into(),
             },
-            Unknown::SquashSuspectedNoGh { plus_lines: 2 },
+            Unknown::SquashSuspectedNoGh,
             Unknown::FetchStale { age_secs: 900 },
         ] {
             assert!(u.badge().starts_with("unknown ("), "{}", u.badge());
         }
         assert_eq!(
-            Unknown::SquashSuspectedNoGh { plus_lines: 2 }.badge(),
+            Unknown::SquashSuspectedNoGh.badge(),
             "unknown (squash suspected, no gh)"
         );
     }

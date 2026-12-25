@@ -26,7 +26,6 @@ pub const ID_SEED: &str = "20260831";
 
 pub struct TestRepo {
     pub root: PathBuf,
-    pub origin: PathBuf,
     _tmp: tempfile::TempDir,
 }
 
@@ -88,11 +87,7 @@ fn build_template(dir: &Path) {
         ("commit.gpgsign", "false"),
         ("tag.gpgsign", "false"),
         ("core.autocrlf", "false"),
-        ("core.hooksPath", ""),
     ] {
-        if v.is_empty() {
-            continue;
-        }
         git_at(&root, &["config", k, v]);
     }
     git_at(
@@ -135,12 +130,6 @@ fn build_template(dir: &Path) {
     git_at(&root, &["remote", "set-head", "origin", "--auto"]);
 }
 
-impl Default for TestRepo {
-    fn default() -> Self {
-        TestRepo::new()
-    }
-}
-
 impl TestRepo {
     /// Builds the repo ONCE into a process-wide template dir, then copies it per test
     /// (~4ms vs ~30ms for `git init` per test). With nine agents each running the suite on
@@ -155,11 +144,7 @@ impl TestRepo {
             &root,
             &["remote", "set-url", "origin", &origin.to_string_lossy()],
         );
-        TestRepo {
-            root,
-            origin,
-            _tmp: tmp,
-        }
+        TestRepo { root, _tmp: tmp }
     }
 
     pub fn with_merges() -> TestRepo {

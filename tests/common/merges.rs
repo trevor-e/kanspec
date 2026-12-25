@@ -120,19 +120,15 @@ pub fn all_expectations() -> Vec<(Shape, String, ExpectedStatus)> {
 }
 
 /// Builds all six shapes against the real bare origin and writes one ticket per shape.
-/// Returns `(shape, ticket id, expected verdict)`.
-pub fn all(repo: &TestRepo) -> Vec<(Shape, String, ExpectedStatus)> {
-    let mut out = Vec::new();
+pub fn all(repo: &TestRepo) {
     for shape in Shape::all() {
         build(repo, shape);
-        out.push((shape, shape.ticket().to_string(), shape.expected()));
     }
     // The tickets are part of the fixture's git history, not stray working-tree files.
     repo.git(&["add", "-A", "--", ".kanspec"]);
     repo.git(&["commit", "--quiet", "-m", "fixture tickets"]);
     repo.git(&["push", "--quiet", "origin", "main"]);
     repo.git(&["fetch", "--quiet", "origin"]);
-    out
 }
 
 fn build(repo: &TestRepo, shape: Shape) {

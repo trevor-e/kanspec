@@ -232,7 +232,7 @@ pub enum GateDetail {
 #[derive(Debug, thiserror::Error)]
 pub enum KsError {
     // NOTE the deviation from the contract's literal `#[error]` attribute, which reads
-    // `"{id} is {from}, not {}, — cannot {verb}", verbs_str(*allowed)`: that renders
+    // `"{id} is {from}, not {}, — cannot {verb}", allowed`: that renders
     // "t-9c41 is review, not start, done, drop, — cannot ship", which contradicts the
     // contract's own worked example ("✗ t-9c41 is review, not doing — cannot ship").
     // The `{}` slot is the state(s) the verb is legal FROM, so it is filled by

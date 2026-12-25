@@ -17,8 +17,8 @@
 mod common;
 
 use kanspec::transitions::{
-    allowed_from, allowed_slice, next, prove, replay, require, states_for, states_str, verbs_str,
-    LogViolation, State, Verb, ALL_STATES, ALL_VERBS,
+    allowed_slice, next, prove, replay, require, states_for, states_str, LogViolation, State, Verb,
+    ALL_STATES, ALL_VERBS,
 };
 
 use State::*;
@@ -115,14 +115,13 @@ fn next_agrees_with_the_written_table_over_all_48_pairs() {
 }
 
 #[test]
-fn allowed_from_lists_exactly_the_legal_verbs() {
+fn allowed_slice_lists_exactly_the_legal_verbs() {
     for from in std::iter::once(None).chain(ALL_STATES.iter().copied().map(Some)) {
         let want: Vec<Verb> = TABLE
             .iter()
             .filter(|(f, _, to)| *f == from && to.is_some())
             .map(|(_, v, _)| *v)
             .collect();
-        assert_eq!(allowed_from(from), want, "allowed_from({from:?})");
         assert_eq!(allowed_slice(from), want.as_slice());
         assert!(
             !want.is_empty(),
@@ -175,10 +174,6 @@ fn the_refusal_reads_like_the_contracts_worked_example() {
     let id = kanspec::ids::TicketId::parse("t-9c41").unwrap();
     let e = require(&id, Review, V::Ship).unwrap_err();
     assert_eq!(e.to_string(), "t-9c41 is review, not doing — cannot ship");
-    assert_eq!(
-        verbs_str(&[V::Start, V::Done, V::Drop]),
-        "start, done, or drop"
-    );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1099,7 +1094,6 @@ mod fixture {
     use super::*;
     use std::collections::BTreeMap;
     use std::path::PathBuf;
-    use std::time::SystemTime;
 
     use kanspec::logentry::LogEntry;
     use kanspec::model::{Ticket, TicketFm};
@@ -1129,7 +1123,6 @@ mod fixture {
             body: String::new(),
             steps: Vec::new(),
             log,
-            mtime: SystemTime::UNIX_EPOCH,
         }
     }
 }

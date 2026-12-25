@@ -1056,7 +1056,6 @@ mod tests {
                 name: "trevor".into(),
             },
             at: at(),
-            invocation: "kanspec new \"Rate-limit login endpoint\"".into(),
         }
     }
 
@@ -1087,7 +1086,6 @@ mod tests {
                 body: String::new(),
                 steps: Vec::new(),
                 log: Vec::new(),
-                mtime: std::time::SystemTime::UNIX_EPOCH,
             },
         );
     }

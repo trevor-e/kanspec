@@ -36,8 +36,6 @@
 //!
 //! Owner: **S3**.
 
-use std::time::Duration;
-
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 
@@ -344,16 +342,14 @@ pub enum Verdict {
 pub struct Detection {
     verdict: Verdict,
     checked_at: DateTime<Utc>,
-    fetch_age_secs: Option<u64>,
     rungs: Vec<RungTrace>,
 }
 
 impl Detection {
-    fn seal(v: Verdict, at: DateTime<Utc>, age: Option<u64>, r: Vec<RungTrace>) -> Detection {
+    fn seal(v: Verdict, at: DateTime<Utc>, r: Vec<RungTrace>) -> Detection {
         Detection {
             verdict: v,
             checked_at: at,
-            fetch_age_secs: age,
             rungs: r,
         }
     }
@@ -492,19 +488,11 @@ fn gh_declined(gh: &Gh, t: &Ticket) -> RungTrace {
 /// out of real git output, so its presence means the branch demonstrably carried work; its
 /// absence plus a zero-commit branch is precisely the fresh-`start` false MERGED the guard
 /// was added (D-4) to prevent.
-pub fn ladder(
-    git: &Git,
-    gh: &Gh,
-    t: &Ticket,
-    main: &str,
-    fetch_age: Option<Duration>,
-    now: DateTime<Utc>,
-) -> Detection {
+pub fn ladder(git: &Git, gh: &Gh, t: &Ticket, main: &str, now: DateTime<Utc>) -> Detection {
     let mut tr: Vec<RungTrace> = Vec::new();
-    let age = fetch_age.map(|d| d.as_secs());
     macro_rules! done {
         ($v:expr) => {
-            return Detection::seal($v, now, age, tr)
+            return Detection::seal($v, now, tr)
         };
     }
 
@@ -717,9 +705,7 @@ pub fn ladder(
         // the two questions disagree. Conflicting signals are unknown, by policy.
         Ok(lines) if lines.is_empty() => {
             tr.push(trace(Method::PatchId, &cmd, 0, "no output", "unknown"));
-            done!(Verdict::Unknown(Unknown::ConflictingSignals {
-                rungs: tr.clone()
-            }))
+            done!(Verdict::Unknown(Unknown::ConflictingSignals))
         }
         Ok(lines) => {
             let plus = lines.iter().filter(|l| !l.upstream).count();
@@ -733,9 +719,7 @@ pub fn ladder(
             // A `+` line CANNOT distinguish an unmerged branch from a multi-commit squash,
             // so it is Unknown — never NotMerged. This is R-4, and it is why
             // `scan --confirm` exists.
-            done!(Verdict::Unknown(Unknown::SquashSuspectedNoGh {
-                plus_lines: plus
-            }))
+            done!(Verdict::Unknown(Unknown::SquashSuspectedNoGh))
         }
         Err(u) => {
             let saw = u.badge();
@@ -756,7 +740,7 @@ pub fn ladder(
 /// git has nothing to say.
 pub fn prove_landed(ctx: &Ctx, t: &Ticket) -> Result<MergedProof> {
     let main = ctx.git.resolve_main(&ctx.cfg.main)?;
-    let d = ladder(&ctx.git, &ctx.gh, t, &main, ctx.git.fetch_age(), ctx.now);
+    let d = ladder(&ctx.git, &ctx.gh, t, &main, ctx.now);
     if let Some(p) = MergedProof::from_detection(&t.fm.id, &d) {
         return Ok(p);
     }
@@ -872,7 +856,7 @@ pub fn scan_all_detailed(ctx: &Ctx, snap: &Snapshot, opts: ScanOpts) -> Result<S
             _ => {}
         }
 
-        let d = ladder(&ctx.git, &ctx.gh, t, &main, fetch_age, ctx.now);
+        let d = ladder(&ctx.git, &ctx.gh, t, &main, ctx.now);
         let changed = touched_paths(&ctx.git, t, &main);
         // The human attestation lives in the ticket's `## Log` (D-11), so every scan reads
         // it back and projects it into the cache. THAT is what makes `scan --confirm`
@@ -1100,7 +1084,6 @@ pub struct ConfirmFacts {
     pub actor: Actor,
     pub at: DateTime<Utc>,
     pub why: String,
-    pub invocation: String,
 }
 
 /// The recorded human override. Appends an attributed `Verb::Confirm` line to the
@@ -1203,7 +1186,7 @@ mod tests {
     }
 
     fn detection(v: Verdict) -> Detection {
-        Detection::seal(v, at(), Some(11), vec![])
+        Detection::seal(v, at(), vec![])
     }
 
     fn ticket(id: &str) -> Ticket {
@@ -1217,7 +1200,6 @@ mod tests {
             body: String::new(),
             steps: Vec::new(),
             log: Vec::new(),
-            mtime: std::time::SystemTime::UNIX_EPOCH,
         }
     }
 
@@ -1225,9 +1207,7 @@ mod tests {
 
     #[test]
     fn an_unknown_verdict_becomes_a_cache_row_that_explains_itself() {
-        let d = detection(Verdict::Unknown(Unknown::SquashSuspectedNoGh {
-            plus_lines: 2,
-        }));
+        let d = detection(Verdict::Unknown(Unknown::SquashSuspectedNoGh));
         let f = d.to_fact(vec!["src/auth/login.ts".into()]);
         assert_eq!(f.status, MergeStatus::Unknown);
         assert_eq!(f.why.as_deref(), Some("unknown (squash suspected, no gh)"));
@@ -1273,7 +1253,6 @@ mod tests {
             },
             at: at(),
             why: "  ".into(),
-            invocation: "kanspec scan --confirm t-dddd".into(),
         };
         // An unexplained attestation is refused, and so is one that names no commit.
         assert_eq!(refusal(plan_confirm(&snap, &f, &id)), "confirm_without_why");
@@ -1367,7 +1346,7 @@ mod tests {
         // Read off the REAL ladder, not off the helper: the rung is what has to tell the
         // truth, and wiring it back to a hardcoded string must fail here.
         let rung2 = |gh: &Gh| {
-            let d = ladder(&git, gh, &t, "main", None, at());
+            let d = ladder(&git, gh, &t, "main", at());
             d.explain()
                 .iter()
                 .find(|r| r.method == Method::GhPr)

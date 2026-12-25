@@ -1086,7 +1086,6 @@ mod tests {
                 name: "trevor".into(),
             },
             at: at(14),
-            invocation: "kanspec start t-9c41".into(),
         }
     }
 
@@ -1105,7 +1104,6 @@ mod tests {
                 body: String::new(),
                 steps: Vec::new(),
                 log: Vec::new(),
-                mtime: std::time::SystemTime::UNIX_EPOCH,
             },
         );
         s
@@ -1234,10 +1232,7 @@ mod tests {
             !also.iter().any(|(k, _)| *k == TicketKey::Head),
             "plan_start must not write `head:` — see ARCHITECTURE §2.16"
         );
-        let keys: Vec<&str> = also
-            .iter()
-            .map(|(k, _)| crate::keys::FmKey::as_str(*k))
-            .collect();
+        let keys: Vec<&str> = also.iter().map(|(k, _)| k.as_str()).collect();
         assert_eq!(keys, ["branch", "claimed_by", "worktree"]);
     }
 

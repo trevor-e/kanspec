@@ -14,14 +14,7 @@
 
 use serde::Serialize;
 
-pub trait FmKey: Copy + PartialEq + 'static {
-    /// Canonical schema order, for INSERTION only — `fm::set` never reorders an existing
-    /// file, it only needs to know where a brand-new key belongs.
-    const ORDER: &'static [Self];
-    fn as_str(self) -> &'static str;
-}
-
-/// One list per entity kind emits the enum, its `FmKey` impl and the `&[&str]` order
+/// One list per entity kind emits the enum, its `as_str` and the `&[&str]` order
 /// constant, so the four could never disagree.
 macro_rules! fm_keys {
     ($(#[$m:meta])* $name:ident, $order:ident { $($var:ident => $s:literal),+ $(,)? }) => {
@@ -29,9 +22,8 @@ macro_rules! fm_keys {
         #[derive(Copy, Clone, PartialEq, Eq, Debug, Serialize)]
         #[serde(rename_all = "snake_case")]
         pub enum $name { $($var),+ }
-        impl FmKey for $name {
-            const ORDER: &'static [$name] = &[$($name::$var),+];
-            fn as_str(self) -> &'static str {
+        impl $name {
+            pub fn as_str(self) -> &'static str {
                 match self { $($name::$var => $s),+ }
             }
         }

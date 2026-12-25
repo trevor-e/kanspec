@@ -305,11 +305,6 @@ impl Config {
 
     /// What `init` writes — every default made visible, with the comments that explain
     /// which knob is which. Round-trips through [`Config::parse`] (asserted in tests).
-    pub fn render_default() -> String {
-        Config::default().render()
-    }
-
-    /// [`Config::render_default`] for a config that already differs from the default —
     /// `init --main origin/develop` writes the branch it was told, not the one it guessed.
     pub fn render(&self) -> String {
         let d = self;
@@ -452,10 +447,10 @@ mod tests {
     }
 
     #[test]
-    fn render_default_round_trips_to_the_default() {
-        let text = Config::render_default();
-        let c = Config::parse(&text, "<render_default>")
-            .unwrap_or_else(|e| panic!("render_default is not parseable: {e}\n{text}"));
+    fn the_rendered_default_round_trips_to_the_default() {
+        let text = Config::default().render();
+        let c = Config::parse(&text, "<default>")
+            .unwrap_or_else(|e| panic!("the rendered default is not parseable: {e}\n{text}"));
         let d = Config::default();
         assert_eq!(c.main, d.main);
         assert_eq!(c.id_width, d.id_width);

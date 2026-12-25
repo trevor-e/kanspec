@@ -181,7 +181,7 @@ pub enum GateDetail {
 
 #[derive(Debug, thiserror::Error)]
 pub enum KsError {
-    #[error("{id} is {from}, not {}, — cannot {verb}", crate::transitions::verbs_str(*allowed))]
+    #[error("{id} is {from}, not {} — cannot {verb}", crate::transitions::states_str(crate::transitions::states_for(*verb)))]
     IllegalTransition { id: TicketId, from: State, verb: Verb,
                         allowed: &'static [Verb], fix: Fixes },
     #[error("{kind} {id} not found")]
@@ -325,11 +325,6 @@ pub fn label(id: &impl Display, title: &str) -> String;
 ### 2.3 `src/keys.rs` — invariant 1 as an absent variant ✅
 
 ```rust
-pub trait FmKey: Copy + PartialEq + 'static {
-    const ORDER: &'static [Self];            // canonical schema order, for INSERTION only
-    fn as_str(self) -> &'static str;
-}
-
 /// Every writable ticket frontmatter key. There is no `Merged`, no `InMain`,
 /// no `Landed`, no `Ready`, no `Ci`. Every write in the crate passes through
 /// `Key`, so "no command or UI action can set merge state" is a type fact, not a
@@ -350,9 +345,8 @@ pub enum DecisionKey { Id, Title, Status, Date, Source, Scope, Supersedes, Super
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Serialize)]
 pub enum QuirkKey    { Id, Title, Paths, Severity, Status, Source, FixedBy }
 
-impl FmKey for TicketKey {
-    const ORDER: &'static [TicketKey] = &[ /* exactly the DESIGN.md ticket order */ ];
-    fn as_str(self) -> &'static str { /* "followup_of", "discovered_in", "spec_unchanged", .. */ }
+impl TicketKey {
+    pub fn as_str(self) -> &'static str { /* "followup_of", "discovered_in", "spec_unchanged", .. */ }
 }
 // ... identical impls for SpecKey / ProposalKey / DecisionKey / QuirkKey
 
@@ -439,8 +433,6 @@ pub const fn next(from: Option<State>, verb: Verb) -> Option<State> {
         _ => None,
     }
 }
-pub fn allowed_from(from: Option<State>) -> Vec<Verb>;
-pub fn verbs_str(vs: &[Verb]) -> String;
 
 pub fn require(id: &TicketId, from: State, verb: Verb) -> Result<State>;   // else IllegalTransition
 
@@ -725,7 +717,7 @@ impl Config {
     /// A MISSING file is `Config::default()`, not an error — `.kanspec/` without
     /// a config.toml is legal. A malformed one is `Invalid` with the toml span.
     pub fn load(ks: &KanspecDir) -> Result<Config>;
-    pub fn render_default() -> String;             // what `init` writes, with comments
+    pub fn render(&self) -> String;                // what `init` writes, with comments
 }
 ```
 
@@ -759,7 +751,6 @@ pub struct Ticket {
     pub body: String,                 // everything after the closing fence, verbatim = TRUTH
     pub steps: Vec<Step>,             // parsed `- [ ]` view of the body
     pub log: Vec<LogEntry>,           // parsed `## Log` view of the body
-    pub mtime: SystemTime,
 }
 #[derive(Debug, Clone, Serialize)] pub struct Step { pub index: usize, pub done: bool, pub text: String }
 
@@ -946,10 +937,10 @@ pub enum Unknown {
     HeadNotInObjectStore   { sha: String },
     GitFailed              { cmd: String, code: i32, stderr: String },
     GhUnavailable          { why: String },
-    SquashSuspectedNoGh    { plus_lines: usize },
+    SquashSuspectedNoGh,
     GhMergedButNotAncestor { merge_sha: String },
     FetchStale             { age_secs: u64 },
-    ConflictingSignals     { rungs: Vec<RungTrace> },
+    ConflictingSignals,
 }
 impl Unknown { pub fn badge(&self) -> String; }   // "unknown (squash suspected, no gh)"
 
@@ -979,7 +970,6 @@ impl Git {
 
     pub fn head_sha(&self, rev: &str)  -> Result<HeadSha>;
     pub fn current_branch(&self)       -> Option<String>;   // symbolic-ref; None = detached
-    pub fn object_exists(&self, s: &Sha) -> bool;           // rev-parse --verify --quiet ^{commit}
     pub fn resolve_main(&self, cfg: &str) -> Result<String>;
     pub fn is_ancestor(&self, s: &Sha, base: &str) -> Tri<()>;      // 0=Yes 1=No 128=Unknown
     pub fn commits_ahead(&self, base: &str, head: &Sha) -> Tri<u32>; // the zero-commit guard
@@ -1002,8 +992,6 @@ impl Git {
     pub fn worktree_remove(&self, path: &Path, force: bool) -> Result<()>;
     pub fn branch_delete(&self, branch: &str, force: bool) -> Result<()>;
     pub fn dirty_kanspec(&self) -> Result<u32>;             // status --porcelain=v2 -z
-    pub fn is_ignored(&self, p: &Path) -> bool;             // check-ignore
-    pub fn is_tracked(&self, p: &Path)  -> bool;            // ls-files --error-unmatch
     pub fn hooks_dir(&self) -> Result<PathBuf>;             // --git-path hooks (core.hooksPath!)
     pub fn commit_kanspec(&self, msg: &str) -> Result<()>;  // sync = "commit"
 }
@@ -1028,7 +1016,7 @@ pub struct Gh { root: PathBuf, slug: OnceLock<Option<String>>, mode: GhCfg,
 #[derive(Debug, Clone, Serialize)] pub struct GhUnavailable(pub String);
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PrInfo { pub number: u64, pub state: PrState, pub merged_at: Option<DateTime<Utc>>,
-                    pub merge_commit: Option<String>, pub head_ref_oid: String, pub url: String }
+                    pub merge_commit: Option<String> }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "UPPERCASE")] pub enum PrState { Open, Closed, Merged }
 
@@ -1043,9 +1031,8 @@ impl Gh {
     /// REQUIRED, not optional: a squash-merged ticket with `pr: null` would
     /// otherwise skip the only rung that can see a title-only squash.
     /// `--state all` — the PR that landed a squash is MERGED, and therefore
-    /// invisible to `gh pr list`'s default `--state open`. Sorted merged-first /
-    /// newest-merge-first, so §7's literal `.find(|p| p.state == Merged)` picks the
-    /// right PR when a branch name has been reused.
+    /// invisible to `gh pr list`'s default `--state open`. Unsorted: `merged_pr` picks
+    /// the newest merge when a branch name has been reused.
     pub fn pr_for_head(&self, branch: &str)
         -> std::result::Result<Vec<PrInfo>, GhUnavailable>;
 }
@@ -1458,7 +1445,7 @@ pub fn touched_paths(git: &Git, t: &Ticket, main: &str) -> Vec<String>;
 /// WITH AN ACTOR, so it must survive `rm -rf cache/` and be visibly signed. ✅
 pub fn plan_confirm(snap: &Snapshot, f: &ConfirmFacts, id: &TicketId) -> Result<Plan>;
 pub struct ConfirmFacts { pub sha: Option<Sha>, pub actor: Actor,
-                          pub at: DateTime<Utc>, pub why: String, pub invocation: String }
+                          pub at: DateTime<Utc>, pub why: String }
 /// Reads a recorded confirmation back out of the log — the ONLY non-ladder route
 /// to a `MergedProof`.
 ///
@@ -1486,7 +1473,7 @@ overrule fresh git truth.
 /// ✅ One Gate's `Planner<A> = fn(&Snapshot, &A, &Ctx, &Minter)` handed every
 /// planner Git/Gh/Ui/clock and its own worked example shelled out to git inside
 /// the lock, falsifying the purity claim for exactly `ship` and `done`.
-pub struct Facts { pub actor: Actor, pub at: DateTime<Utc>, pub invocation: String }
+pub struct Facts { pub actor: Actor, pub at: DateTime<Utc> }
 /// ⚠ **`plan_start` must NOT write `TicketKey::Head`.** `StartFacts.head` is the
 /// branch's fork point, for the `## Log` note and the branch fact — not for the
 /// frontmatter. `head:` is written by `ship`/`done` out of real git output, and
@@ -1498,7 +1485,7 @@ pub struct Facts { pub actor: Actor, pub at: DateTime<Utc>, pub invocation: Stri
 pub struct StartFacts { pub base: Facts, pub branch: String,
                         pub worktree: Option<PathBuf>, pub head: HeadSha }
 pub struct ShipFacts  { pub base: Facts, pub head: HeadSha }
-pub struct DoneFacts  { pub base: Facts, pub close: CloseOut, pub touched: Vec<ChangedPath> }
+pub struct DoneFacts  { pub base: Facts, pub close: CloseOut }
 
 /// The uniform planner shape. Every mutating verb is one of these, and each is a
 /// table-driven unit test against a hand-built `Snapshot` with ZERO IO.
@@ -1530,8 +1517,7 @@ pub fn ship(ctx: &Ctx, a: &ShipArgs) -> Result<ShipReport> {
     let t = snap.ticket(&TicketId::parse(&a.id)?)?;
     // Every subprocess happens HERE, before the lock is taken.
     let head = ctx.git.head_sha(t.fm.branch.as_deref().unwrap_or("HEAD"))?;
-    let f = ShipFacts { base: Facts { actor: ctx.actor.clone(), at: ctx.now,
-                                      invocation: ctx.invocation() }, head };
+    let f = ShipFacts { base: Facts { actor: ctx.actor.clone(), at: ctx.now }, head };
     let done = Store::open(ctx).transact(Some(Verb::Ship), &ctx.invocation(),
                                          |s, m| plan_ship(s, &f, a, m))?;
     Ok(ShipReport::from(&done, a))
@@ -1687,12 +1673,11 @@ because worktree unification means they all contend on ONE lock over ONE primary
 
 ```rust
 // src/rulesdoc.rs
-pub struct Scope { pub paths: Vec<String>, set: GlobSet }   // empty = unscoped
+pub struct Scope { pub paths: Vec<String> }   // empty = unscoped
 impl Scope {
     pub fn none() -> Scope;
     pub fn of(paths: &[String]) -> Result<Scope>;
     pub fn from_branch(touched: &[ChangedPath]) -> Result<Scope>;
-    pub fn matches(&self, p: &str) -> bool;
 }
 
 #[derive(Serialize)] pub struct RulesDoc {
@@ -1861,9 +1846,7 @@ pub fn attention(s: &Snapshot) -> Vec<Attention>;
 /// implementation of "stalled".
 pub fn compute(s: &Snapshot) -> Derived;
 #[derive(Serialize)] pub struct Derived {
-    pub ready: Vec<TicketId>, pub blocked: BTreeMap<TicketId, Vec<TicketId>>,
-    pub in_main: BTreeMap<TicketId, Badge>, pub stalled: BTreeMap<TicketId, Duration>,
-    pub settling: Vec<ProposalId>, pub dwell: BTreeMap<TicketId, Tripwire>,
+    pub ready: Vec<TicketId>,
     pub stale: BTreeMap<SpecName, Staleness>, pub attention: Vec<Attention>,
 }
 ```
@@ -1892,7 +1875,7 @@ pub fn ladder(git: &Git, gh: &Gh, t: &Ticket, main: &str,
 
     // ── guard 0: is there anything to ask about? ──────────────────────────────
     let Some(head) = head_of(git, t) else { done!(Verdict::Unknown(Unknown::NoHead)) };
-    if !git.object_exists(&head) {
+    if !git.rev_resolves(head.as_str()) {
         tr.push(trace(Method::None, "rev-parse --verify --quiet", 1, "absent", "unknown"));
         done!(Verdict::Unknown(Unknown::HeadNotInObjectStore { sha: head.as_str().into() }))
     }
@@ -1938,7 +1921,7 @@ pub fn ladder(git: &Git, gh: &Gh, t: &Ticket, main: &str,
                         .unwrap_or(Ok(vec![])));
         match prs {
             Err(GhUnavailable(why)) => tr.push(trace(Method::GhPr, "gh pr", 1, &why, "inconclusive")),
-            Ok(list) => if let Some(pr) = list.iter().find(|p| p.state == PrState::Merged) {
+            Ok(list) => if let Some(pr) = merged_pr(&list) {
                 if let Some(oid) = pr.merge_commit.as_deref().and_then(sha_of) {
                     // Re-verify gh's CLAIM as a local git FACT, and get a real SHA.
                     match git.is_ancestor(&oid, main) {
@@ -1982,7 +1965,7 @@ pub fn ladder(git: &Git, gh: &Gh, t: &Ticket, main: &str,
             tr.push(trace(Method::PatchId, "cherry", 0, &format!("+{plus}"), "inconclusive"));
             // A `+` line CANNOT distinguish an unmerged branch from a multi-commit
             // squash, so it is Unknown — never NotMerged.
-            done!(Verdict::Unknown(Unknown::SquashSuspectedNoGh { plus_lines: plus }))
+            done!(Verdict::Unknown(Unknown::SquashSuspectedNoGh))
         }
         Tri::Unknown(u) => done!(Verdict::Unknown(u)),
         Tri::No => {}

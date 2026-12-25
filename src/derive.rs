@@ -1270,41 +1270,8 @@ pub fn compute(s: &Snapshot) -> Derived {
     // `ready` is the QUEUE — oldest first — not the id map's order, so `status`, `ready`
     // and the board offer the same next ticket.
     let ready: Vec<TicketId> = ready_queue(s).iter().map(|t| t.fm.id.clone()).collect();
-    let mut blocked = BTreeMap::new();
-    let mut in_main_map = BTreeMap::new();
-    let mut stalled_map = BTreeMap::new();
-    let mut dwell_map = BTreeMap::new();
-
-    for t in s.tickets.values() {
-        let id = &t.fm.id;
-        if !t.fm.state.terminal() && !is_ready(s, t) {
-            let b = blocked_by(s, t);
-            if !b.is_empty() {
-                blocked.insert(id.clone(), b.into_iter().cloned().collect());
-            }
-        }
-        if in_main(s, t).is_some() {
-            in_main_map.insert(id.clone(), badge(s, t));
-        }
-        if let Some(d) = stalled(s, t) {
-            stalled_map.insert(id.clone(), d);
-        }
-        if let Some(w) = dwell(s, t) {
-            dwell_map.insert(id.clone(), w);
-        }
-    }
     Derived {
         ready,
-        blocked,
-        in_main: in_main_map,
-        stalled: stalled_map,
-        settling: s
-            .proposals
-            .values()
-            .filter(|p| settling(s, p))
-            .map(|p| p.fm.id.clone())
-            .collect(),
-        dwell: dwell_map,
         stale: s
             .specs
             .values()
@@ -1317,11 +1284,6 @@ pub fn compute(s: &Snapshot) -> Derived {
 #[derive(Debug, Clone, Serialize)]
 pub struct Derived {
     pub ready: Vec<TicketId>,
-    pub blocked: BTreeMap<TicketId, Vec<TicketId>>,
-    pub in_main: BTreeMap<TicketId, Badge>,
-    pub stalled: BTreeMap<TicketId, Duration>,
-    pub settling: Vec<ProposalId>,
-    pub dwell: BTreeMap<TicketId, Tripwire>,
     pub stale: BTreeMap<SpecName, Staleness>,
     pub attention: Vec<Attention>,
 }
@@ -1365,7 +1327,6 @@ pub fn short(d: Duration) -> String {
 mod tests {
     use super::*;
     use std::path::PathBuf;
-    use std::time::SystemTime;
 
     use chrono::TimeZone;
 
@@ -1417,7 +1378,6 @@ mod tests {
             body: String::new(),
             steps: Vec::new(),
             log: Vec::new(),
-            mtime: SystemTime::UNIX_EPOCH,
         }
     }
 
@@ -1816,7 +1776,6 @@ mod tests {
                 },
                 at: now(),
                 why: "squash merged by hand, verified".into(),
-                invocation: "kanspec scan --confirm t-0001".into(),
             },
             &tid("t-0001"),
         )
@@ -2464,7 +2423,7 @@ mod tests {
         put(&mut s, ticket("t-0002", State::Dropped));
         assert!(attention(&s).is_empty());
         let d = compute(&s);
-        assert!(d.ready.is_empty() && d.blocked.is_empty() && d.attention.is_empty());
+        assert!(d.ready.is_empty() && d.attention.is_empty());
     }
 
     #[test]
@@ -2486,8 +2445,6 @@ mod tests {
                 .map(|t| t.fm.id.clone())
                 .collect::<Vec<_>>()
         );
-        assert_eq!(d.blocked[&tid("t-0003")], [tid("t-0002")]);
-        assert!(d.stalled.contains_key(&tid("t-0002")));
         assert_eq!(d.attention.len(), attention(&s).len());
     }
 

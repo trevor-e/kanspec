@@ -1149,7 +1149,6 @@ mod tests {
                 })
                 .collect(),
             log: Vec::new(),
-            mtime: std::time::SystemTime::UNIX_EPOCH,
         }
     }
 
