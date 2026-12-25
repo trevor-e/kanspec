@@ -61,7 +61,7 @@ pub use crate::config::GhMode as GhCfg;
 
 /// The `--json` field set. One constant so the live query and the recorded fixtures can
 /// never drift apart.
-const PR_FIELDS: &str = "number,state,mergedAt,mergeCommit,headRefOid,url";
+const PR_FIELDS: &str = "number,state,mergedAt,mergeCommit";
 
 /// `gh auth status` hits the API to validate the token; a dead network must not wedge
 /// `kanspec ls`.
@@ -111,10 +111,6 @@ pub struct PrInfo {
     pub merged_at: Option<DateTime<Utc>>,
     #[serde(default, deserialize_with = "oid")]
     pub merge_commit: Option<String>,
-    #[serde(default)]
-    pub head_ref_oid: String,
-    #[serde(default)]
-    pub url: String,
 }
 
 /// `{"oid": "…"}` -> the oid. An empty `oid` is not a SHA: old PRs really do come back
@@ -232,26 +228,19 @@ impl Gh {
     /// the only rung that can see a title-only squash.
     ///
     /// `--state all`, because the PR that landed a squash is `MERGED` and therefore
-    /// invisible to `gh pr list`'s default `--state open`. The result is sorted so the most
-    /// recently merged PR comes first: the caller may take the first `MERGED` entry (or use
-    /// [`merged_pr`]) and get the right one when a branch name has been reused.
+    /// invisible to `gh pr list`'s default `--state open`. The order is GitHub's: pick with
+    /// [`merged_pr`], which finds the right one when a branch name has been reused.
     ///
     /// An empty `Vec` is a real, successful answer meaning "GitHub knows of no PR for this
     /// branch" — inconclusive at the ladder, never a negative.
     pub fn pr_for_head(&self, branch: &str) -> std::result::Result<Vec<PrInfo>, GhUnavailable> {
-        let mut list: Vec<PrInfo> = self.query(
+        self.query(
             &fixture_name_head(branch),
             &[
                 "pr", "list", "--head", branch, "--state", "all", "--limit", LIST_LIMIT, "--json",
                 PR_FIELDS,
             ],
-        )?;
-        // Merged first, newest merge first; everything GitHub never merged sorts last.
-        list.sort_by(|a, b| {
-            let key = |p: &PrInfo| (p.state == PrState::Merged, p.merged_at, p.number);
-            key(b).cmp(&key(a))
-        });
-        Ok(list)
+        )
     }
 
     // ── internals ────────────────────────────────────────────────────────────
@@ -585,12 +574,10 @@ mod tests {
             Some("baca93a73975d805dd6c6975487d496a53377c5c"),
             "gh nests the merge commit as {{\"oid\": …}}; rung 2 needs the oid itself"
         );
-        assert_eq!(pr.head_ref_oid, "d3c760380be778c086280a1952e545efd429b1f0");
         assert_eq!(
             pr.merged_at.map(|t| t.to_rfc3339()),
             Some("2026-08-28T16:31:55+00:00".to_string())
         );
-        assert!(pr.url.ends_with("/pull/36723"));
     }
 
     #[test]
@@ -684,11 +671,9 @@ mod tests {
         assert_eq!(fixture_name_pr(142), "pr-142");
     }
 
-    /// A reused branch name: two merged PRs, and the answer must be the newest merge —
-    /// both through `merged_pr` and through §7's plain `.find(state == MERGED)`, which is
-    /// why `pr_for_head` sorts before returning.
+    /// A reused branch name: two merged PRs, and the answer must be the newest merge.
     #[test]
-    fn a_reused_branch_reports_its_most_recent_merge_first() {
+    fn a_reused_branch_reports_its_most_recent_merge() {
         let body = r#"[
           {"number":10,"state":"MERGED","mergedAt":"2026-01-01T00:00:00Z",
            "mergeCommit":{"oid":"1111111111111111111111111111111111111111"},
@@ -704,14 +689,6 @@ mod tests {
             .pr_for_head("ks/reused")
             .unwrap();
         assert_eq!(merged_pr(&list).unwrap().number, 30);
-        assert_eq!(
-            list.iter()
-                .find(|p| p.state == PrState::Merged)
-                .unwrap()
-                .number,
-            30,
-            "§7's ladder takes the first MERGED entry, so the sort has to put it there"
-        );
     }
 
     // ── the inconclusive half of the tri-state ───────────────────────────────
@@ -920,8 +897,6 @@ mod tests {
             assert_eq!(live.state, rec.state);
             assert_eq!(live.merged_at, rec.merged_at);
             assert_eq!(live.merge_commit, rec.merge_commit);
-            assert_eq!(live.head_ref_oid, rec.head_ref_oid);
-            assert_eq!(live.url, rec.url);
         }
 
         let deno = live("denoland/deno");

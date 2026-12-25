@@ -8,7 +8,6 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
-use std::time::SystemTime;
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -78,7 +77,6 @@ pub struct Ticket {
     pub body: String,
     pub steps: Vec<Step>,
     pub log: Vec<LogEntry>,
-    pub mtime: SystemTime,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

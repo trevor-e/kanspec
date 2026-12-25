@@ -85,12 +85,6 @@ pub struct Tick {
 #[derive(Debug)]
 pub struct ApiError(pub crate::error::KsError, pub &'static str);
 
-impl From<KsError> for ApiError {
-    fn from(e: KsError) -> ApiError {
-        ApiError(e, "kanspec")
-    }
-}
-
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         // A gate refusal is a 409, not a 500: the request was well formed and the tool

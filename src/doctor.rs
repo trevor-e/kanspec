@@ -81,7 +81,6 @@ pub type FixCheck = fn(&Snapshot, &Finding, &mut Plan) -> Result<()>;
 /// One row per invariant. A new check is one entry here plus one function.
 pub struct Check {
     pub id: &'static str,
-    pub about: &'static str,
     pub run: RunCheck,
     pub fix: Option<FixCheck>,
 }
@@ -90,7 +89,6 @@ pub struct Check {
 pub static CHECKS: &[Check] = &[
     Check {
         id: "log_trail",
-        about: "every ticket's state was reached by a legal, in-order logged transition",
         run: check_log_trail,
         // No mechanical repair, and `kanspec repair` is deliberately NOT the prescription
         // (see `check_log_trail`): it is the last resort, not the first.
@@ -98,19 +96,16 @@ pub static CHECKS: &[Check] = &[
     },
     Check {
         id: "attested_state",
-        about: "no ticket rests in a terminal state a human only attested to",
         run: check_attested_state,
         fix: None, // there is nothing to rewrite — the remedy is evidence, or a truer state
     },
     Check {
         id: "unproven_close",
-        about: "no ticket is `done` on the word of its own ## Log alone",
         run: check_unproven_close,
         fix: None, // same: evidence, a recorded waiver, or a truer state — never a rewrite
     },
     Check {
         id: "reserved_keys",
-        about: "no entity's frontmatter carries a derived key (merged, in_main, ci, …)",
         run: check_reserved_keys,
         // NOTE (deviation from the wave-0 stub, reported as a request to F): there is no
         // mechanical repair, and that is a CONSEQUENCE of invariant 1 rather than an
@@ -123,19 +118,16 @@ pub static CHECKS: &[Check] = &[
     },
     Check {
         id: "frontmatter_writable",
-        about: "every frontmatter can be edited surgically without appending a duplicate key",
         run: check_frontmatter_writable,
         fix: None,
     },
     Check {
         id: "orphan_deps",
-        about: "no dep points at a missing or dropped ticket",
         run: check_orphan_deps,
         fix: None,
     },
     Check {
         id: "dep_cycles",
-        about: "the dependency graph is acyclic",
         run: check_dep_cycles,
         fix: None,
     },
@@ -144,50 +136,41 @@ pub static CHECKS: &[Check] = &[
         // All three path-scoped records: `scan` records liveness for a spec's `code:`
         // (`SpecAnchor.dead_globs`), an accepted decision's `scope:` and an active quirk's
         // `paths:` (`GitState.{decision,quirk}_dead_globs`), by one definition.
-        about: "every spec `code:`, decision `scope:` and quirk `paths:` glob matches at \
-                least one tracked file",
         run: check_dead_globs,
         fix: None,
     },
     Check {
         id: "cache_rows_dropped",
-        about: "every row in cache/gitstate.json satisfies the invariants its readers rely on",
         run: check_cache_rows_dropped,
         fix: None,
     },
     Check {
         id: "untyped_prescriptions",
-        about: "every [pN] is (temp until t-x) or (promote: …) — a close blocker",
         run: check_untyped_prescriptions,
         fix: None,
     },
     Check {
         id: "ledger_complete",
-        about: "every closed proposal's ledger dispositions every [cN] and [pN]",
         run: check_ledger_complete,
         fix: None,
     },
     Check {
         id: "closed_agree",
-        about: "status: closed and living under proposals/closed/ agree",
         run: check_closed_agree,
         fix: Some(fix_closed_agree),
     },
     Check {
         id: "half_applied",
-        about: "no plan left a cross-file edit half-applied (R-1)",
         run: check_half_applied,
         fix: None,
     },
     Check {
         id: "duplicate_ids",
-        about: "no two entities claim the same id after a merge (R-7)",
         run: check_duplicate_ids,
         fix: None,
     },
     Check {
         id: "immutable_decisions",
-        about: "no accepted decision's body changed without a status change",
         run: check_immutable_decisions,
         fix: None,
     },
@@ -973,7 +956,6 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
     use std::path::PathBuf;
-    use std::time::SystemTime;
 
     use chrono::{DateTime, TimeZone, Utc};
 
@@ -1022,7 +1004,6 @@ mod tests {
             body: String::new(),
             steps: Vec::new(),
             log: Vec::new(),
-            mtime: SystemTime::UNIX_EPOCH,
         }
     }
 

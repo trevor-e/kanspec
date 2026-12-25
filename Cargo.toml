@@ -35,7 +35,7 @@ comfy-table   = "8.0.0"
 globset       = "0.4.20"
 libc          = "0.2.189"                  # flock(2) only — ~40 lines, zero new supply chain
 notify        = "8.2.0"
-owo-colors    = { version = "4.4.0", features = ["supports-colors"] }
+owo-colors    = "4.4.0"
 # `debug-embed` is NOT optional. Without it rust-embed reads `docs/` and `assets/` off
 # disk in a debug build, at the absolute path baked in at compile time — so `kanspec
 # instructions` lists no topics and 404s every real one from any debug binary that is not
@@ -46,7 +46,7 @@ serde_json    = "1.0.151"
 serde_yaml_ng = "0.10.0"                   # READ-SIDE DESERIALIZER ONLY; never to_string
 thiserror     = "2.0.20"
 tokio         = { version = "1.53.1", features = [
-                  "rt-multi-thread", "macros", "signal", "time", "net", "fs", "sync"] }
+                  "rt-multi-thread", "macros", "signal", "time", "net", "sync"] }
 tokio-stream  = { version = "0.1", features = ["sync"] }   # wrappers::BroadcastStream
 toml          = "1.1.4"                    # NOTE: 1.x, not 0.8
 # ZERO new supply chain: `comfy-table` already pulls this exact crate, so the board's

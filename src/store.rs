@@ -85,8 +85,8 @@ pub fn load_snapshot(ctx: &Ctx) -> Result<Snapshot> {
     let mut snap = Snapshot::empty(ctx.cfg.clone(), ctx.now);
 
     for path in md_files(&l.tickets_dir()) {
-        let (doc, mtime) = read_entity(&path)?;
-        let ticket = ticket_from(&path, &doc.fm, doc.body, mtime)?;
+        let doc = read_entity(&path)?;
+        let ticket = ticket_from(&path, &doc.fm, doc.body)?;
         // The FILENAME is the id. A ticket whose frontmatter disagrees is exactly the
         // hand-edit that would make `deps:` point at nothing, so it is refused loudly.
         check_named(&path, &ticket.fm.id)?;
@@ -94,7 +94,7 @@ pub fn load_snapshot(ctx: &Ctx) -> Result<Snapshot> {
     }
 
     for path in md_files(&l.specs_dir()) {
-        let (doc, _) = read_entity(&path)?;
+        let doc = read_entity(&path)?;
         let fm: crate::model::SpecFm = parse_fm(&doc.fm, &path)?;
         let name = SpecName::parse(&stem(&path)).map_err(|e| at_path(e, &path))?;
         let rules = parse_rules(&doc.body);
@@ -111,7 +111,7 @@ pub fn load_snapshot(ctx: &Ctx) -> Result<Snapshot> {
     }
 
     for path in md_files(&l.decisions_dir()) {
-        let (doc, _) = read_entity(&path)?;
+        let doc = read_entity(&path)?;
         let fm: crate::model::DecisionFm = parse_fm(&doc.fm, &path)?;
         check_named(&path, &fm.id)?;
         let scope = fm.scope.clone();
@@ -127,7 +127,7 @@ pub fn load_snapshot(ctx: &Ctx) -> Result<Snapshot> {
     }
 
     for path in md_files(&l.quirks_dir()) {
-        let (doc, _) = read_entity(&path)?;
+        let doc = read_entity(&path)?;
         let fm: crate::model::QuirkFm = parse_fm(&doc.fm, &path)?;
         check_named(&path, &fm.id)?;
         snap.quirks.insert(
@@ -151,7 +151,7 @@ pub fn load_snapshot(ctx: &Ctx) -> Result<Snapshot> {
         if !md.is_file() {
             continue;
         }
-        let (doc, _) = read_entity(&md)?;
+        let doc = read_entity(&md)?;
         let fm: crate::model::ProposalFm = parse_fm(&doc.fm, &md)?;
         let items = parse_items(&fm.id, &doc.body);
         let comments = read_comments(&l.comments_jsonl(&dir))?;
@@ -219,11 +219,11 @@ fn dir_proposal_id(dir: &Path) -> Option<String> {
         .map(|id| id.as_str().to_string())
 }
 
-/// The split document and its mtime. Also the one read `doc_at` makes, so a file that
+/// The split document. Also the one read `doc_at` makes, so a file that
 /// cannot be split is refused with the same words whether it is being loaded or edited.
-fn read_entity(p: &Path) -> Result<(MdDoc, SystemTime)> {
+fn read_entity(p: &Path) -> Result<MdDoc> {
     let src = std::fs::read_to_string(p).map_err(|e| io_err(p, "read", e))?;
-    let doc = fm::split(&src).map_err(|e| {
+    fm::split(&src).map_err(|e| {
         KsError::invalid(
             format!("{}: {e}", p.display()),
             fixes![
@@ -231,11 +231,7 @@ fn read_entity(p: &Path) -> Result<(MdDoc, SystemTime)> {
                 fix!("kanspec doctor"),
             ],
         )
-    })?;
-    let mtime = std::fs::metadata(p)
-        .and_then(|m| m.modified())
-        .unwrap_or(SystemTime::UNIX_EPOCH);
-    Ok((doc, mtime))
+    })
 }
 
 fn parse_fm<T: serde::de::DeserializeOwned>(fm_text: &str, p: &Path) -> Result<T> {
@@ -604,7 +600,7 @@ impl<'c> Store<'c> {
             if !is_ticket_path(&ctx.layout, path) {
                 continue;
             }
-            let t = ticket_from(path, &doc.fm, doc.body.clone(), SystemTime::now())?;
+            let t = ticket_from(path, &doc.fm, doc.body.clone())?;
             transitions::prove(&t).map_err(|v| broken_log(&t.fm.id, v))?;
         }
 
@@ -737,7 +733,6 @@ impl<'c> Store<'c> {
                     &path,
                 )?;
                 for (k, v) in also {
-                    use crate::keys::FmKey as _;
                     set_key(doc, k.as_str(), v, crate::keys::TICKET_ORDER, &path)?;
                 }
                 // The frontmatter delta and the `## Log` line are ONE write to ONE file,
@@ -865,7 +860,7 @@ fn doc_at<'a>(path: &Path, staged: &'a mut Vec<(PathBuf, Staged)>) -> Result<&'a
             )),
         };
     }
-    let (doc, _) = read_entity(path)?;
+    let doc = read_entity(path)?;
     writable_or_refuse(&doc, path)?;
     staged.push((path.to_path_buf(), Staged::Doc { doc, create: false }));
     let Some((_, Staged::Doc { doc, .. })) = staged.last_mut() else {
@@ -929,7 +924,7 @@ fn is_ticket_path(l: &crate::paths::Layout, p: &Path) -> bool {
 
 /// One `Ticket` from its parts. The load path and the pre-write proof — which re-parses
 /// the STAGED bytes, so `prove` sees exactly what is about to land — build it the same way.
-fn ticket_from(path: &Path, fm_text: &str, body: String, mtime: SystemTime) -> Result<Ticket> {
+fn ticket_from(path: &Path, fm_text: &str, body: String) -> Result<Ticket> {
     let fm: crate::model::TicketFm = parse_fm(fm_text, path)?;
     Ok(Ticket {
         steps: fm::steps(&body)
@@ -940,7 +935,6 @@ fn ticket_from(path: &Path, fm_text: &str, body: String, mtime: SystemTime) -> R
         fm,
         path: path.to_path_buf(),
         body,
-        mtime,
     })
 }
 

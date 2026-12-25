@@ -10,7 +10,7 @@
 //!
 //! Owner: **F** (foundation). Frozen after wave 0.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
@@ -23,7 +23,6 @@ use crate::fm::Yv;
 use crate::ids::{DecisionId, ProposalId, QuirkId, SpecName, TicketId};
 use crate::keys::{Key, TicketKey};
 use crate::model::Snapshot;
-use crate::paths::Layout;
 use crate::scan::ScanToken;
 use crate::transitions::Verb;
 use crate::{fix, fixes};
@@ -218,7 +217,6 @@ impl Op {
 pub struct Plan {
     pub ops: Vec<Op>,
     pub minted: Vec<EntityRef>,
-    pub note: Option<String>,
 }
 
 impl Plan {
@@ -313,41 +311,6 @@ impl Plan {
         }
         Ok(())
     }
-
-    /// Every file the plan writes, deduped and in a stable order. `Store::transact` runs
-    /// `fm::writable()` over these BEFORE any byte moves.
-    pub fn touched(&self, layout: &Layout) -> Vec<PathBuf> {
-        let mut out: BTreeSet<PathBuf> = BTreeSet::new();
-        for op in &self.ops {
-            match op {
-                Op::Transition { id, .. } | Op::MarkSteps { id, .. } => {
-                    out.insert(layout.ticket(id));
-                }
-                Op::SetFields { entity, .. }
-                | Op::CreateEntity { entity, .. }
-                | Op::AppendSection { entity, .. } => {
-                    out.insert(layout.path_for(entity));
-                }
-                Op::CreateProposal { id, slug, .. } => {
-                    out.insert(layout.proposal_md(&layout.proposal_dir(id, slug)));
-                }
-                Op::StampRule { spec, .. } => {
-                    out.insert(layout.spec(spec));
-                }
-                Op::AppendJsonl { path, .. } | Op::WriteGenerated { path, .. } => {
-                    out.insert(path.clone());
-                }
-                Op::MoveDir { from, to } => {
-                    out.insert(from.clone());
-                    out.insert(to.clone());
-                }
-                Op::WriteGitState { .. } => {
-                    out.insert(layout.gitstate());
-                }
-            }
-        }
-        out.into_iter().collect()
-    }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -365,7 +328,6 @@ impl Plan {
 pub struct Facts {
     pub actor: Actor,
     pub at: DateTime<Utc>,
-    pub invocation: String,
 }
 
 pub struct StartFacts {
@@ -384,7 +346,6 @@ pub struct DoneFacts {
     pub base: Facts,
     /// the head git resolved for the close-out, or a recorded `NoCodeWaiver` (p-97d6)
     pub close: crate::scan::CloseOut,
-    pub touched: Vec<crate::git::ChangedPath>,
 }
 
 fn require_present(
@@ -483,25 +444,5 @@ mod tests {
         let mut p = Plan::empty();
         p.mint(e.clone()).mint(e);
         assert_eq!(p.validate(&snap()).unwrap_err().kind(), "conflict");
-    }
-
-    #[test]
-    fn touched_maps_ops_to_files_and_dedupes() {
-        let repo = std::env::current_dir().unwrap();
-        let r = crate::paths::Repo::discover(&repo, None).unwrap();
-        let layout = Layout::open(&r, &Config::default());
-        let id = tid("t-9c41");
-        let p = Plan::of(vec![
-            Op::MarkSteps {
-                id: id.clone(),
-                checks: vec![],
-            },
-            Op::AppendSection {
-                entity: EntityRef::Ticket(id.clone()),
-                heading: "## Log",
-                line: "- x".into(),
-            },
-        ]);
-        assert_eq!(p.touched(&layout), vec![layout.ticket(&id)]);
     }
 }

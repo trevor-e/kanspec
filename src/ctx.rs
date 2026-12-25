@@ -262,7 +262,6 @@ impl Ctx {
         crate::plan::Facts {
             actor: self.actor.clone(),
             at: self.now,
-            invocation: self.invocation(),
         }
     }
 

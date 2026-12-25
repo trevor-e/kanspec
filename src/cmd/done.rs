@@ -166,7 +166,6 @@ pub fn done(ctx: &Ctx, a: &DoneArgs) -> Result<DoneReport> {
     let f = DoneFacts {
         base: ctx.facts(),
         close,
-        touched,
     };
     let committed = Store::open(ctx).transact(Some(Verb::Done), &ctx.invocation(), |s, m| {
         plan_done(s, &f, &triage, a, m)
@@ -616,7 +615,6 @@ mod tests {
                     })
                     .collect(),
                 log: Vec::new(),
-                mtime: std::time::SystemTime::UNIX_EPOCH,
             },
         );
         s
@@ -629,10 +627,8 @@ mod tests {
                     name: "trevor".into(),
                 },
                 at: at(),
-                invocation: "kanspec done t-9c41".into(),
             },
             close,
-            touched: Vec::new(),
         }
     }
 

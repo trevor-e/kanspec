@@ -21,8 +21,6 @@ use crate::{fix, fixes};
 #[derive(Clone, Debug)]
 pub struct Repo {
     primary_root: PathBuf,
-    git_dir: PathBuf,
-    common_dir: PathBuf,
     here: PathBuf,
     linked: bool,
 }
@@ -89,8 +87,6 @@ impl Repo {
 
         Ok(Repo {
             primary_root,
-            git_dir,
-            common_dir,
             here,
             linked,
         })
@@ -102,12 +98,6 @@ impl Repo {
     /// Where the user stands — for `where`, hooks, and branch resolution.
     pub fn here(&self) -> &Path {
         &self.here
-    }
-    pub fn common_dir(&self) -> &Path {
-        &self.common_dir
-    }
-    pub fn git_dir(&self) -> &Path {
-        &self.git_dir
     }
     /// True when the caller stands in a linked worktree rather than the primary one.
     pub fn linked(&self) -> bool {
@@ -463,12 +453,8 @@ mod tests {
         );
     }
 
-    /// kanspec's own checkout is a git repo, which is the cheapest honest fixture — but it
-    /// is a *primary* worktree only when the suite runs from the main checkout. Every agent
-    /// working in a `.claude/worktrees/` linked worktree runs it from a linked one, so the
-    /// shape assertions branch instead of assuming. Both arms assert, so neither is a
-    /// vacuous pass: the properties that must hold everywhere are checked unconditionally,
-    /// and each shape's distinguishing fact is checked in its own arm.
+    /// kanspec's own checkout is a git repo, which is the cheapest honest fixture. It may be
+    /// the primary worktree or a linked one, and these must hold in both.
     #[test]
     fn discover_finds_this_very_repository() {
         let here = std::env::current_dir().unwrap();
@@ -486,23 +472,6 @@ mod tests {
             KanspecDir::resolve(&repo).config_toml(),
             repo.primary_root().join(".kanspec/config.toml")
         );
-
-        if repo.linked() {
-            // A linked worktree has its own git dir *inside* the shared common dir.
-            assert_ne!(
-                repo.git_dir(),
-                repo.common_dir(),
-                "a linked worktree's git dir is its own"
-            );
-            assert!(
-                repo.git_dir().starts_with(repo.common_dir()),
-                "{} is not under {}",
-                repo.git_dir().display(),
-                repo.common_dir().display()
-            );
-        } else {
-            assert_eq!(repo.git_dir(), repo.common_dir());
-        }
     }
 
     #[test]

@@ -14,7 +14,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use chrono::{DateTime, TimeZone, Utc};
 
@@ -60,7 +60,6 @@ fn ticket(id: &str, state: State) -> Ticket {
         body: String::new(),
         steps: Vec::new(),
         log: Vec::new(),
-        mtime: SystemTime::UNIX_EPOCH,
     }
 }
 

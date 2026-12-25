@@ -12,7 +12,6 @@
 
 #[cfg(unix)]
 use std::os::unix::io::AsRawFd;
-use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
@@ -29,7 +28,6 @@ const POLL: Duration = Duration::from_millis(25);
 #[derive(Debug)]
 pub struct LockToken {
     file: std::fs::File,
-    path: PathBuf,
 }
 
 /// Written AFTER acquiring, so a reader may legitimately see it empty -> render "held by
@@ -105,7 +103,7 @@ impl LockToken {
             if try_lock(&file).map_err(|err| {
                 KsError::internal(anyhow::anyhow!("lock({}) failed: {err}", path.display()))
             })? {
-                let token = LockToken { file, path };
+                let token = LockToken { file };
                 token.write_note(&owner);
                 return Ok(token);
             }
@@ -135,11 +133,6 @@ impl LockToken {
     pub fn read_owner(layout: &Layout) -> Option<LockOwner> {
         // An empty or half-written note simply fails to parse: no owner, never a wrong one.
         serde_json::from_str(&std::fs::read_to_string(layout.lock()).ok()?).ok()
-    }
-
-    /// The lockfile, for diagnostics. Nothing may write to it except this module.
-    pub fn path(&self) -> &std::path::Path {
-        &self.path
     }
 
     fn write_note(&self, owner: &LockOwner) {
@@ -241,7 +234,6 @@ mod tests {
 
         let owner = LockOwner::here("kanspec ship t-9c41", Utc::now());
         let held = LockToken::acquire(&layout, owner, Duration::from_millis(50)).unwrap();
-        assert!(held.path().exists());
 
         // The note stays readable while either platform's lock is held.
         let seen = LockToken::read_owner(&layout).expect("the note is written after acquiring");
@@ -256,7 +248,6 @@ mod tests {
         .unwrap_err();
         assert!(contender.to_string().contains("kanspec ship t-9c41"));
         assert_eq!(LockToken::read_owner(&layout).unwrap().pid, seen.pid);
-        assert!(std::fs::metadata(held.path()).unwrap().len() < 4096);
 
         drop(held);
         // Dropping truncates the note, so a stale pid can never be reported.

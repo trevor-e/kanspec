@@ -140,7 +140,6 @@ function setLive(cls, text) {
 function subscribe() {
   const es = new EventSource('/events');
   es.onopen = () => setLive('on', 'live');
-  es.onmessage = () => refresh();
   es.addEventListener('tick', () => refresh());
   es.onerror = () => {
     setLive('off', 'reconnecting');

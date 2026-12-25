@@ -27,7 +27,7 @@
 //!
 //! Owner: **S6**.
 
-use globset::{GlobBuilder, GlobMatcher, GlobSet, GlobSetBuilder};
+use globset::{GlobBuilder, GlobMatcher};
 use serde::Serialize;
 
 use crate::error::{KsError, Result};
@@ -44,7 +44,6 @@ pub const ADOPTED_TOKEN: &str = "{pre-kanspec}";
 /// A path scope. Empty means unscoped — every standing rule, in full.
 pub struct Scope {
     pub paths: Vec<String>,
-    set: GlobSet,
     /// `paths`, compiled one by one, so [`Scope::rank`] can count WHICH paths an entity
     /// reaches rather than only whether any did.
     each: Vec<GlobMatcher>,
@@ -83,29 +82,16 @@ const OWNERSHIP_SCALE: u64 = 1_000_000;
 
 impl Scope {
     pub fn none() -> Scope {
-        // An empty builder cannot fail, and the empty `GlobSet` it builds matches nothing;
-        // `matches` short-circuits on `paths` for the unscoped case, so the two never
-        // disagree.
         Scope::of(&[]).expect("an empty scope always compiles")
     }
 
     pub fn of(paths: &[String]) -> Result<Scope> {
-        let mut b = GlobSetBuilder::new();
         let mut each = Vec::with_capacity(paths.len());
         for p in paths {
-            let g = compile(p)?;
-            each.push(g.compile_matcher());
-            b.add(g);
+            each.push(compile(p)?.compile_matcher());
         }
-        let set = b.build().map_err(|e| {
-            KsError::invalid(
-                format!("cannot compile the path scope: {e}"),
-                fixes![fix!("kanspec rules")],
-            )
-        })?;
         Ok(Scope {
             paths: paths.to_vec(),
-            set,
             each,
         })
     }
@@ -124,13 +110,6 @@ impl Scope {
             }
         }
         Scope::of(&paths)
-    }
-
-    /// Does this scope cover the concrete path `p`? An **unscoped** scope covers
-    /// everything, which is what makes `kanspec rules` with no `--path` the complete
-    /// audit surface.
-    pub fn matches(&self, p: &str) -> bool {
-        self.paths.is_empty() || self.set.is_match(p)
     }
 
     /// Does an entity whose reach is described by `globs` (a decision's `scope:`, a quirk's

@@ -53,11 +53,6 @@ macro_rules! id_kinds {
             pub fn as_str(&self) -> &str {
                 &self.0
             }
-
-            /// The hex body without its prefix.
-            pub fn body(&self) -> &str {
-                &self.0[Self::PREFIX.len()..]
-            }
         }
 
         impl std::fmt::Display for $name {
@@ -401,7 +396,7 @@ mod tests {
         assert_eq!(TicketId::parse("t-9c41").unwrap().as_str(), "t-9c41");
         assert_eq!(TicketId::parse("9c41").unwrap().as_str(), "t-9c41");
         assert_eq!(TicketId::parse(" t-9c41 ").unwrap().as_str(), "t-9c41");
-        assert_eq!(TicketId::parse("9c41ab").unwrap().body(), "9c41ab");
+        assert_eq!(TicketId::parse("9c41ab").unwrap().as_str(), "t-9c41ab");
         assert!(
             TicketId::parse("q-11ba").is_err(),
             "foreign prefix must be rejected"
@@ -448,7 +443,10 @@ mod tests {
         assert!(TicketId::parse("q-11ba-some-quirk").is_err());
         assert!(TicketId::parse("t--rate-limit").is_err());
         // a wide id keeps its whole body
-        assert_eq!(TicketId::parse("t-9c41ab-title").unwrap().body(), "9c41ab");
+        assert_eq!(
+            TicketId::parse("t-9c41ab-title").unwrap().as_str(),
+            "t-9c41ab"
+        );
     }
 
     #[test]
@@ -520,7 +518,7 @@ mod tests {
             .ticket("Rate-limit login")
             .unwrap();
         assert_eq!(a, b, "same seed + same title must mint the same id");
-        assert_eq!(a.body().len(), 4);
+        assert_eq!(a.as_str().len(), "t-".len() + 4);
 
         let taken: HashSet<String> = std::iter::once(a.as_str().to_string()).collect();
         let c = Minter::new(&taken, 7, 4)
@@ -534,7 +532,11 @@ mod tests {
         // Every 4-hex `t-` id is taken; the minter must step to 5 hex.
         let taken: HashSet<String> = (0..=0xffffu32).map(|n| format!("t-{n:04x}")).collect();
         let id = Minter::new(&taken, 1, 4).ticket("crowded").unwrap();
-        assert_eq!(id.body().len(), 5, "width must step to 5 hex, got {id}");
+        assert_eq!(
+            id.as_str().len(),
+            "t-".len() + 5,
+            "width must step to 5 hex, got {id}"
+        );
     }
 
     #[test]

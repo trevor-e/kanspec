@@ -236,24 +236,6 @@ pub enum Edit {
     },
 }
 
-/// Install (or, with `force`, unconditionally rewrite) every hook in [`HOOKS`].
-///
-/// A pre-existing hook that is not ours is **displaced**, not overwritten: it moves to
-/// `<hook>.d/10-<hook>` and the entrypoint runs it first, propagating its exit code. That
-/// is what makes a husky repo survive `kanspec init`.
-pub fn install(ctx: &Ctx, force: bool) -> Result<Vec<HookReport>> {
-    let (edits, reports) = plan_install(ctx, force)?;
-    crate::cmd::init::apply(&edits)?;
-    Ok(reports)
-}
-
-/// Symmetric uninstall: restores exactly the hook kanspec displaced.
-pub fn remove(ctx: &Ctx) -> Result<Vec<HookReport>> {
-    let (edits, reports) = plan_remove(ctx)?;
-    crate::cmd::init::apply(&edits)?;
-    Ok(reports)
-}
-
 pub fn plan_install(ctx: &Ctx, force: bool) -> Result<(Vec<Edit>, Vec<HookReport>)> {
     // `rev-parse --git-path hooks`, honouring `core.hooksPath`.
     let dir = ctx.git.hooks_dir()?;

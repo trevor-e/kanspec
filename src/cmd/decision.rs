@@ -691,7 +691,6 @@ mod tests {
                 name: "trevor".into(),
             },
             at: now(),
-            invocation: "kanspec decide".into(),
         }
     }
 
