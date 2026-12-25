@@ -730,7 +730,7 @@ async fn watch_loop(state: AppState) {
     let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(256);
     let mut watcher =
         match notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
-            if res.is_ok() {
+            if res.is_ok_and(|event| changes(&event)) {
                 // `try_send`: a full channel means a batch is already settling, and blocking
                 // the watcher thread to say so again would only make the next batch later.
                 let _ = tx.try_send(());
@@ -763,6 +763,13 @@ async fn watch_loop(state: AppState) {
         }
         publish(&state, n);
     }
+}
+
+/// Whether an event is a change to the store. Linux also reports every file opened and
+/// closed, so the board's own reads would each publish a tick, and an open page would
+/// refetch the board without end.
+fn changes(event: &notify::Event) -> bool {
+    !event.kind.is_access()
 }
 
 /// `.kanspec/` itself. `KanspecDir` is private by design (only `Layout` can name a file
@@ -859,6 +866,30 @@ mod tests {
         for f in ["/app.js", "/style.css"] {
             assert!(asset(f).is_some(), "{f} is not embedded");
         }
+    }
+
+    /// Through a real watcher, because which events a read makes is the platform's to say.
+    #[test]
+    fn reading_the_store_is_not_a_change_and_writing_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("t-9c41.md");
+        std::fs::write(&file, "one").unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+            if res.is_ok_and(|event| changes(&event)) {
+                let _ = tx.send(());
+            }
+        })
+        .unwrap();
+        watcher.watch(dir.path(), RecursiveMode::Recursive).unwrap();
+        // FSEvents may still report the write above, so let that go by first.
+        while rx.recv_timeout(Duration::from_millis(500)).is_ok() {}
+
+        std::fs::read_to_string(&file).unwrap();
+        assert!(rx.recv_timeout(Duration::from_millis(500)).is_err());
+
+        std::fs::write(&file, "two").unwrap();
+        assert!(rx.recv_timeout(Duration::from_secs(5)).is_ok());
     }
 
     #[test]
